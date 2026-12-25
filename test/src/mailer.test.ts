@@ -411,12 +411,12 @@ describe('WorkerMailer', () => {
 
       expect(
         calls.some((call: string) =>
-          call.includes(normalize('MAIL FROM: <sender@example.com>')),
+          call.includes(normalize('MAIL FROM:<sender@example.com>')),
         ),
       ).toBe(true)
       expect(
         calls.some((call: string) =>
-          call.includes(normalize('RCPT TO: <recipient@example.com>')),
+          call.includes(normalize('RCPT TO:<recipient@example.com>')),
         ),
       ).toBe(true)
     })
@@ -499,7 +499,7 @@ describe('WorkerMailer', () => {
         calls.some((call: string) =>
           call.includes(
             normalize(
-              'MAIL FROM: <sender@example.com> RET=FULL ENVID=1234567890',
+              'MAIL FROM:<sender@example.com> RET=FULL ENVID=1234567890',
             ),
           ),
         ),
@@ -507,7 +507,7 @@ describe('WorkerMailer', () => {
       expect(
         calls.some((call: string) =>
           call.includes(
-            normalize('RCPT TO: <recipient@example.com> NOTIFY=SUCCESS'),
+            normalize('RCPT TO:<recipient@example.com> NOTIFY=SUCCESS'),
           ),
         ),
       ).toBe(true)
@@ -582,7 +582,7 @@ describe('WorkerMailer', () => {
         calls.some((call: string) =>
           call.includes(
             normalize(
-              'RCPT TO: <recipient@example.com> NOTIFY=SUCCESS,FAILURE,DELAY',
+              'RCPT TO:<recipient@example.com> NOTIFY=SUCCESS,FAILURE,DELAY',
             ),
           ),
         ),
@@ -591,12 +591,61 @@ describe('WorkerMailer', () => {
         calls.some((call: string) =>
           call.includes(
             normalize(
-              'MAIL FROM: <sender@example.com> RET=HDRS ENVID=1234567890',
+              'MAIL FROM:<sender@example.com> RET=HDRS ENVID=1234567890',
             ),
           ),
         ),
       ).toBe(true)
     })
+
+    it.each([
+      [undefined, 'MAIL FROM:<sender@example.com>\r\n'],
+      ['1234567890', 'MAIL FROM:<sender@example.com> ENVID=1234567890\r\n'],
+    ])(
+      'should not send stray spaces without RET (envelopeId: %s)',
+      async (envelopeId, mailCommand) => {
+        for (const reply of [
+          '220 smtp.example.com ready\r\n',
+          '250-smtp.example.com\r\n250-AUTH PLAIN LOGIN\r\n250 DSN\r\n',
+          '235 Authentication successful\r\n',
+          '250 Sender OK\r\n',
+          '250 Recipient OK\r\n',
+          '354 Start mail input\r\n',
+          '250 Message accepted\r\n',
+          '221 Bye\r\n',
+        ]) {
+          mockReader.read.mockResolvedValueOnce({
+            value: new TextEncoder().encode(reply),
+          })
+        }
+
+        const mailer = await WorkerMailer.connect({
+          host: 'smtp.example.com',
+          port: 587,
+          credentials: {
+            username: 'test@example.com',
+            password: 'password',
+          },
+          authType: ['plain'],
+        })
+
+        await mailer.send({
+          from: 'sender@example.com',
+          to: 'recipient@example.com',
+          subject: 'Test Email without RET',
+          text: 'Hello World',
+          dsnOverride: { envelopeId, NOTIFY: { SUCCESS: true } },
+        })
+
+        const calls = mockWriter.write.mock.calls.map(([arg]: any[]) =>
+          Buffer.from(arg).toString(),
+        )
+        expect(calls).toContain(mailCommand)
+        expect(calls).toContain(
+          'RCPT TO:<recipient@example.com> NOTIFY=SUCCESS\r\n',
+        )
+      },
+    )
   })
 
   describe('email sending', () => {

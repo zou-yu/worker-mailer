@@ -441,9 +441,9 @@ export class WorkerMailer {
   }
 
   private async mail() {
-    let message = `MAIL FROM: <${this.emailSending!.from.email}>`
+    let message = `MAIL FROM:<${this.emailSending!.from.email}>`
     if (this.supportsDSN) {
-      message += ` ${this.retBuilder()}`
+      message += this.retBuilder()
       if (this.emailSending?.dsnOverride?.envelopeId) {
         message += ` ENVID=${this.emailSending?.dsnOverride?.envelopeId}`
       }
@@ -464,7 +464,7 @@ export class WorkerMailer {
     ]
 
     for (let user of allRecipients) {
-      let message = `RCPT TO: <${user.email}>`
+      let message = `RCPT TO:<${user.email}>`
       if (this.supportsDSN) {
         message += this.notificationBuilder()
       }
@@ -544,6 +544,6 @@ export class WorkerMailer {
     ) {
       ret.push('FULL')
     }
-    return ret.length > 0 ? `RET=${ret.join(',')}` : ''
+    return ret.length > 0 ? ` RET=${ret.join(',')}` : ''
   }
 }
